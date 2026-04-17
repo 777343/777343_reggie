@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0,user-scalable=no,minimal-ui">
+    <title>菩提阁</title>
+    <link rel="icon" href="./../images/favico.ico">
+    <script src="./../js/base.js"></script>
+    <link rel="stylesheet" href="../../backend/plugins/element-ui/index.css" />
+    <link rel="stylesheet" href="../styles/vant.min.css"/>
+    <link rel="stylesheet" href="../styles/index.css" />
+    <link rel="stylesheet" href="./../styles/login.css" />
+</head>
+<body>
+<div id="login" v-loading="loading">
+    <div class="divHead">登录</div>
+    <div class="divContainer">
+        <el-input placeholder=" 请输入QQ邮箱" v-model="form.qqEmail" maxlength='30'></el-input>
+        <div class="divSplit"></div>
+        <el-input placeholder=" 请输入验证码" v-model="form.code" maxlength='6'></el-input>
+        <span @click='getCode' :class="{disabled: countdown > 0}">
+            {{ countdown > 0 ? countdown + '秒后重试' : '获取验证码' }}
+        </span>
+    </div>
+    <div class="divMsg" v-if="msgFlag">{{ msgContent }}</div>
+    <el-button type="primary" :class="{btnSubmit:true, btnNoPhone:!form.qqEmail, btnPhone:form.qqEmail}" @click="btnLogin">登录</el-button>
+</div>
+
+<script src="../../backend/plugins/vue/vue.js"></script>
+<script src="../../backend/plugins/element-ui/index.js"></script>
+<script src="./../js/vant.min.js"></script>
+<script src="../../backend/plugins/axios/axios.min.js"></script>
+<script src="./../js/request.js"></script>
+<script src="./../api/login.js"></script>
+
+<script>
+    new Vue({
+        el:"#login",
+        data(){
+            return {
+                form:{
+                    qqEmail:'',
+                    code:''
+                },
+                msgFlag:false,
+                msgContent:'',
+                loading:false,
+                countdown:0,
+                timer:null
+            }
+        },
+        methods:{
+            async getCode(){
+                this.form.code = ''
+
+                const regex = /^[1-9]\d{4,10}@qq\.com$/;
+                if (!regex.test(this.form.qqEmail)) {
+                    this.msgFlag = true
+                    this.msgContent = '邮箱格式不正确，请重新输入'
+                    return
+                }
+
+                if (this.countdown > 0) return
+
+                this.msgFlag = false
+                this.loading = true
+
+                try {
+                    // ✅ 修改这里：加上 /user 前缀
+                    const res = await axios.post('/user/sendMsg', {
+                        qqEmail: this.form.qqEmail
+                    })
+
+                    if (res.data.code === 1) {
+                        this.$notify({ type:'success', message:'验证码已发送，请查收邮件'});
+                        this.startCountdown()
+                    } else {
+                        this.msgFlag = true
+                        this.msgContent = res.data.msg || '发送失败，请重试'
+                    }
+                } catch (error) {
+                    this.msgFlag = true
+                    this.msgContent = '网络错误，请检查连接'
+                    console.error(error)
+                } finally {
+                    this.loading = false
+                }
+            },
+
+            startCountdown(){
+                this.countdown = 60
+                this.timer = setInterval(() => {
+                    this.countdown--
+                    if (this.countdown <= 0) clearInterval(this.timer)
+                }, 1000)
+            },
+
+            async btnLogin(){
+                if(!this.form.qqEmail || !this.form.code){
+                    this.$notify({ type:'warning', message:'请输入邮箱和验证码'});
+                    return
+                }
+
+                this.loading = true
+                try {
+                    // ✅ 登录接口也要对应修改
+                    const res = await axios.post('/user/login', {
+                        qqEmail: this.form.qqEmail,
+                        code: this.form.code
+                    })
+
+                    if(res.data.code === 1){
+                        sessionStorage.setItem("userEmail", this.form.qqEmail)
+                        this.$notify({ type:'success', message:'登录成功'});
+                        window.location.href = '/front/index.html'
+                    } else {
+                        this.$notify({ type:'warning', message: res.data.msg || '登录失败'});
+                    }
+                } catch (error) {
+                    this.$notify({ type:'danger', message:'登录异常，请重试'});
+                } finally {
+                    this.loading = false
+                }
+            }
+        },
+        beforeDestroy(){
+            if(this.timer) clearInterval(this.timer)
+        }
+    })
+</script>
+</body>
+</html>
