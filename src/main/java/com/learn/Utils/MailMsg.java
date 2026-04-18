@@ -30,7 +30,7 @@ public class MailMsg {
         MimeMessage mimeMessage = mailSender.createMimeMessage();
 
         // 生成6位验证码
-        String code = CodeGeneratorUtil.generateCode(1);
+        String code = CodeGeneratorUtil.generateCode(4);
 
         MimeMessageHelper helper = new MimeMessageHelper(mimeMessage, true, "UTF-8");
         helper.setText("<p style='color: blue'>[7749客服] 您本次的验证码为：<b>" + code + "</b> (有效期为一分钟)</p>", true);

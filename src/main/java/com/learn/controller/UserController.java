@@ -40,9 +40,6 @@ public class UserController {
             //发送验证码,验证码在发送的方法中生成
             try {
                 String code = mailMsg.sendCode(email);
-                //生成的验证码保存，后续验证，验证码是否正确
-                session.setAttribute("emailCode", code);
-                session.setAttribute("email", email);
                 return R.success("验证码发送成功");
 
             } catch (Exception e) {
@@ -68,18 +65,18 @@ public class UserController {
 
         //获取邮箱号
         String email=map.get("qqEmail").toString();
-        //获取验证码
+        //获取页面提交验证码
         String code=map.get("code").toString();
-        //从session中获取验证码
-        Object codeInSession = session.getAttribute("emailCode");
-        //log.info(codeInSession.toString());
-        //页面提交验证码和session验证码比对
-        if(codeInSession!=null &&codeInSession.equals(code)){
-            //判断当前邮箱号是否为新用户，新用户自动完成注册
-            LambdaQueryWrapper<User> queryWrapper=new LambdaQueryWrapper<>();
-            queryWrapper.eq(User::getQqEmail,email);
-            User user = userService.getOne(queryWrapper);
-            if(user==null){
+        //判断验证码是否错误和过期
+        boolean ver = mailMsg.verifyCode(email, code);
+        if(!ver){
+            R.error("验证码已过期或错误！");
+        }
+        //判断当前邮箱号是否为新用户，新用户自动完成注册
+        LambdaQueryWrapper<User> queryWrapper=new LambdaQueryWrapper<>();
+        queryWrapper.eq(User::getQqEmail,email);
+        User user = userService.getOne(queryWrapper);
+        if(user==null){
                 //是新用户,自动完成注册
                 user=new User();
                 user.setQqEmail(email);
@@ -89,9 +86,6 @@ public class UserController {
 
             session.setAttribute("user",user.getId());
             return R.success(user);
-        }
-
-            return R.error("登录失败！");
 
     }
 }

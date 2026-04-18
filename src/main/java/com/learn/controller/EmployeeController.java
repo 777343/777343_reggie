@@ -90,7 +90,7 @@ public class EmployeeController {
     /*
     退出功能
     退出步骤：
-        1.清楚Session中id
+        1.清除Session中id
         2.返回结果
     * */
     @PostMapping("/logout")

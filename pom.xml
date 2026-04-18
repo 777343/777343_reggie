@@ -6,7 +6,7 @@
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
         <version>3.2.5</version>
-        <relativePath/> <!-- lookup parent from repository -->
+        <relativePath/>
     </parent>
 
 
@@ -52,11 +52,11 @@
             <optional>true</optional>
         </dependency>
 
-        <!--将jisn格式转化为对象，将对象转化为jisn格式的依赖-->
+        <!--将json格式转化为对象，将对象转化为json格式的依赖-->
         <dependency>
             <groupId>com.alibaba</groupId>
             <artifactId>fastjson</artifactId>
-            <version>1.2.83</version>  <!-- 升级到最新安全版 -->
+            <version>1.2.83</version>
         </dependency>
 
         <!--提供java工具-->
@@ -88,6 +88,7 @@
             <artifactId>spring-boot-starter-mail</artifactId>
         </dependency>
 
+            <!--redis配置-->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-data-redis</artifactId>

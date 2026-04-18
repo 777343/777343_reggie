@@ -15,9 +15,13 @@ import io.micrometer.common.util.StringUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collector;
 import java.util.stream.Collectors;
 
@@ -36,7 +40,8 @@ public class DishController {
     private CategoryService categoryService;
     @Autowired
     private DishFlavorService dishFlavorService;
-
+    @Autowired
+    private RedisTemplate redisTemplate;
 
     /*
     分页查看
@@ -84,6 +89,7 @@ public class DishController {
     /*
     新增菜品
     需要给两张表中添加数据，所以需要新增save方法
+    需要清理redis缓存
     * */
 
    /* @PostMapping
@@ -100,6 +106,9 @@ public class DishController {
     @PostMapping
     public R<String> save(@RequestBody DishDto dto){
         log.info("dto是{}",dto.toString());
+
+        Set key = redisTemplate.keys("dish_*");
+        redisTemplate.delete(key);
 
         dishService.saveWithFlavor(dto);
         return R.success("添加成功");
@@ -123,11 +132,15 @@ public class DishController {
     /*
     修改菜品第二步
     提交update
+    需要清理redis缓存
     * */
 
     @PutMapping 
     public R<String> update(@RequestBody DishDto dto){
         log.info("dto是{}",dto.toString());
+
+        Set key = redisTemplate.keys("dish_*");
+        redisTemplate.delete(key);
 
         dishService.updateWithFlavor(dto);
         return R.success("修改成功");
@@ -135,6 +148,7 @@ public class DishController {
 
     /*
     删除和批量删除菜品
+    需要清理redis缓存
     * */
 
     @DeleteMapping
@@ -157,16 +171,25 @@ public class DishController {
         * */
 
         log.info("ids是：{}",ids);
+
+        Set key = redisTemplate.keys("dish_*");
+        redisTemplate.delete(key);
+
         dishService.removeByIdWithFlavor(ids);
         return R.success("删除成功！");
     }
 
     /*
     起售和停售
+    需要清理redis缓存
     * */
 
     @PostMapping("/status/{status}")
     public R<String> status(@PathVariable Integer status,@RequestParam List<Long> ids){
+
+
+        Set key = redisTemplate.keys("dish_*");
+        redisTemplate.delete(key);
 
         LambdaUpdateWrapper<Dish> updateWrapper=new LambdaUpdateWrapper<>();
 
@@ -192,35 +215,53 @@ public class DishController {
     }*/
 
 
-
+    /*
+    菜品查看——优化：菜品查看缓存
+    先从redis中获取数据
+    如果存在，直接返回
+    不存在，查询数据库,将查询结果返回redis
+    * */
     @GetMapping("/list")
-    public R<List<DishDto>> list(Dish dish){   // @RequestParam 只能接收简单类型（String, Long, Integer）
+    public R<List<DishDto>> list(Dish dish) {   // @RequestParam 只能接收简单类型（String, Long, Integer）
 
-        LambdaQueryWrapper<Dish> queryWrapper=new LambdaQueryWrapper<>();
-        queryWrapper.eq(dish.getCategoryId()!=null,Dish::getCategoryId,dish.getCategoryId());
-        queryWrapper.eq(StringUtils.isNotEmpty(dish.getName()),Dish::getName,dish.getName());
-        queryWrapper.eq(Dish::getStatus,1);
-        queryWrapper.orderByAsc(Dish::getSort).orderByDesc(Dish::getUpdateTime);
-        List<Dish> list = dishService.list(queryWrapper);
+        List<DishDto> dishDtoList = null;
+        //构造key
+        String key = "dish_" + dish.getCategoryId() + "_" + dish.getStatus();
+        //从redis中获取
+        dishDtoList = (List<DishDto>) redisTemplate.opsForValue().get(key);
 
-        List<DishDto> dishDtoList=list.stream().map(item->{
+        if (dishDtoList != null) {
+            //查询存在
+            return R.success(dishDtoList);
+        } else {
 
-            DishDto dishDto=new DishDto();
-            BeanUtils.copyProperties(item,dishDto);
-            //根据categoryId转换成菜品种类名
-            Long categoryId = item.getCategoryId();
-            Category category=categoryService.getById(categoryId);
-            String categoryName = category != null ? category.getName() : "未知分类";
-            dishDto.setCategoryName(categoryName);
-            //给DishDto的口味注入值
-            LambdaQueryWrapper<DishFlavor> queryWrapper1=new LambdaQueryWrapper<>();
-            queryWrapper1.eq(DishFlavor::getDishId,dishDto.getId());
-            List<DishFlavor> list1 = dishFlavorService.list(queryWrapper1);
-            dishDto.setFlavors(list1);
-            return dishDto;
-        }).collect(Collectors.toList());
+            //查询不存在,查数据库
+            LambdaQueryWrapper<Dish> queryWrapper = new LambdaQueryWrapper<>();
+            queryWrapper.eq(dish.getCategoryId() != null, Dish::getCategoryId, dish.getCategoryId());
+            queryWrapper.eq(StringUtils.isNotEmpty(dish.getName()), Dish::getName, dish.getName());
+            queryWrapper.eq(Dish::getStatus, 1);
+            queryWrapper.orderByAsc(Dish::getSort).orderByDesc(Dish::getUpdateTime);
+            List<Dish> list = dishService.list(queryWrapper);
+            dishDtoList = list.stream().map(item -> {
 
-        return R.success(dishDtoList);
+                DishDto dishDto = new DishDto();
+                BeanUtils.copyProperties(item, dishDto);
+                //根据categoryId转换成菜品种类名
+                Long categoryId = item.getCategoryId();
+                Category category = categoryService.getById(categoryId);
+                String categoryName = category != null ? category.getName() : "未知分类";
+                dishDto.setCategoryName(categoryName);
+                //给DishDto的口味注入值
+                LambdaQueryWrapper<DishFlavor> queryWrapper1 = new LambdaQueryWrapper<>();
+                queryWrapper1.eq(DishFlavor::getDishId, dishDto.getId());
+                List<DishFlavor> list1 = dishFlavorService.list(queryWrapper1);
+                dishDto.setFlavors(list1);
+                return dishDto;
+            }).collect(Collectors.toList());
+
+            redisTemplate.opsForValue().set(key,dishDtoList,60, TimeUnit.SECONDS);
+            return R.success(dishDtoList);
+        }
     }
 }
 
